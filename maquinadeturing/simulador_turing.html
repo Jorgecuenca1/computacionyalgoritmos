@@ -1,0 +1,2611 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Maquina de Turing</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-primary: #0a0a1a;
+            --bg-secondary: #12122a;
+            --bg-tertiary: #1a1a3e;
+            --bg-card: #1e1e42;
+            --border-color: #2a2a5c;
+            --border-light: #3a3a6c;
+            --text-primary: #e8e8f0;
+            --text-secondary: #a0a0c0;
+            --text-dim: #6060a0;
+            --accent-cyan: #00d4ff;
+            --accent-cyan-dim: rgba(0, 212, 255, 0.15);
+            --accent-orange: #ff6b35;
+            --accent-green: #00ff88;
+            --accent-red: #ff4757;
+            --accent-yellow: #ffd93d;
+            --accent-purple: #a855f7;
+            --shadow-glow: 0 0 20px rgba(0, 212, 255, 0.3);
+            --transition-fast: 0.2s ease;
+            --transition-normal: 0.3s ease;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+        ::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent-cyan); }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary));
+            border-bottom: 2px solid var(--accent-cyan);
+            padding: 18px 30px;
+            text-align: center;
+            position: relative;
+        }
+        .header h1 {
+            font-size: 1.8em;
+            background: linear-gradient(90deg, var(--accent-cyan), var(--accent-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: 2px;
+        }
+        .header p {
+            color: var(--text-secondary);
+            font-size: 0.9em;
+            margin-top: 4px;
+        }
+
+        /* Main layout */
+        .main-container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 16px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .full-width { grid-column: 1 / -1; }
+
+        /* Cards */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .card-header {
+            background: var(--bg-tertiary);
+            padding: 10px 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .card-header h2 {
+            font-size: 1em;
+            color: var(--accent-cyan);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .card-body { padding: 16px; }
+
+        /* Tape */
+        .tape-wrapper {
+            position: relative;
+            overflow: hidden;
+            padding: 30px 0 20px;
+        }
+        .tape-label {
+            position: absolute;
+            top: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.75em;
+            color: var(--text-dim);
+            letter-spacing: 1px;
+        }
+        .tape-strip {
+            display: flex;
+            justify-content: center;
+            transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+            min-height: 60px;
+            align-items: center;
+        }
+        .tape-cell {
+            width: 52px;
+            height: 52px;
+            border: 2px solid var(--border-light);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3em;
+            font-weight: 600;
+            color: var(--text-primary);
+            background: var(--bg-secondary);
+            flex-shrink: 0;
+            transition: all var(--transition-normal);
+            position: relative;
+        }
+        .tape-cell.blank {
+            color: var(--text-dim);
+            font-size: 1em;
+        }
+        .tape-cell.active {
+            border-color: var(--accent-cyan);
+            box-shadow: var(--shadow-glow);
+            transform: scale(1.15);
+            z-index: 2;
+            background: var(--bg-tertiary);
+            color: var(--accent-cyan);
+        }
+        .tape-cell.written {
+            animation: cellFlash 0.4s ease;
+        }
+        @keyframes cellFlash {
+            0% { background: var(--accent-orange); color: #fff; }
+            100% { background: var(--bg-secondary); }
+        }
+        .head-indicator {
+            position: absolute;
+            bottom: 2px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none;
+        }
+        .head-arrow {
+            font-size: 1.2em;
+            color: var(--accent-cyan);
+            animation: headPulse 1.2s infinite;
+            line-height: 1;
+        }
+        @keyframes headPulse {
+            0%, 100% { opacity: 1; transform: translateY(0); }
+            50% { opacity: 0.5; transform: translateY(-3px); }
+        }
+
+        /* State diagram canvas */
+        #diagramCanvas {
+            width: 100%;
+            height: 340px;
+            background: var(--bg-secondary);
+            border-radius: 8px;
+            display: block;
+            cursor: grab;
+        }
+        #diagramCanvas.dragging { cursor: grabbing; }
+        .diagram-hint {
+            font-size: 0.7em;
+            color: var(--text-dim);
+            margin-top: 4px;
+            text-align: center;
+            font-style: italic;
+        }
+
+        /* Controls */
+        .controls-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .btn {
+            padding: 8px 16px;
+            border: 1px solid var(--border-light);
+            border-radius: 8px;
+            background: var(--bg-tertiary);
+            color: var(--text-primary);
+            cursor: pointer;
+            font-size: 0.9em;
+            transition: all var(--transition-fast);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: inherit;
+        }
+        .btn:hover {
+            border-color: var(--accent-cyan);
+            box-shadow: 0 0 10px rgba(0, 212, 255, 0.2);
+        }
+        .btn:active { transform: scale(0.96); }
+        .btn-primary {
+            background: linear-gradient(135deg, #0066cc, #0088ff);
+            border-color: #0088ff;
+            color: #fff;
+        }
+        .btn-primary:hover { box-shadow: 0 0 15px rgba(0, 136, 255, 0.4); }
+        .btn-success {
+            background: linear-gradient(135deg, #00804a, #00a85a);
+            border-color: var(--accent-green);
+            color: #fff;
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, #802030, #a83040);
+            border-color: var(--accent-red);
+            color: #fff;
+        }
+        .btn-warning {
+            background: linear-gradient(135deg, #806000, #a88000);
+            border-color: var(--accent-yellow);
+            color: #fff;
+        }
+        .btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+
+        /* Speed slider */
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+        }
+        .speed-control label {
+            font-size: 0.85em;
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 120px;
+            height: 6px;
+            background: var(--border-color);
+            border-radius: 3px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        /* Form elements */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-bottom: 12px;
+        }
+        .form-group label {
+            font-size: 0.8em;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .form-input {
+            padding: 8px 12px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            color: var(--text-primary);
+            font-size: 0.95em;
+            font-family: 'Consolas', 'Courier New', monospace;
+            transition: border-color var(--transition-fast);
+        }
+        .form-input:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+        }
+        select.form-input {
+            cursor: pointer;
+        }
+        select.form-input option {
+            background: var(--bg-card);
+            color: var(--text-primary);
+        }
+
+        /* Transition table */
+        .transition-table-wrap {
+            overflow-x: auto;
+            max-height: 320px;
+            overflow-y: auto;
+        }
+        .transition-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88em;
+        }
+        .transition-table th {
+            background: var(--bg-tertiary);
+            padding: 8px 6px;
+            text-align: center;
+            color: var(--accent-cyan);
+            font-weight: 600;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            border-bottom: 2px solid var(--border-color);
+            font-size: 0.85em;
+            white-space: nowrap;
+        }
+        .transition-table td {
+            padding: 4px;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .transition-table tr:hover td {
+            background: rgba(0, 212, 255, 0.05);
+        }
+        .transition-table tr.active-transition td {
+            background: rgba(255, 107, 53, 0.15);
+            border-color: var(--accent-orange);
+        }
+        .transition-table input,
+        .transition-table select {
+            width: 100%;
+            padding: 5px 4px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            color: var(--text-primary);
+            text-align: center;
+            font-family: 'Consolas', monospace;
+            font-size: 0.95em;
+        }
+        .transition-table input:focus,
+        .transition-table select:focus {
+            outline: none;
+            border-color: var(--accent-cyan);
+        }
+        .transition-table select {
+            cursor: pointer;
+        }
+        .transition-table select option {
+            background: var(--bg-card);
+        }
+        .btn-delete-row {
+            background: transparent;
+            border: 1px solid var(--accent-red);
+            color: var(--accent-red);
+            padding: 3px 8px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.85em;
+            transition: all var(--transition-fast);
+        }
+        .btn-delete-row:hover {
+            background: var(--accent-red);
+            color: #fff;
+        }
+
+        /* History log */
+        .history-log {
+            max-height: 280px;
+            overflow-y: auto;
+            font-family: 'Consolas', monospace;
+            font-size: 0.82em;
+            line-height: 1.6;
+        }
+        .history-entry {
+            padding: 3px 8px;
+            border-left: 3px solid var(--border-color);
+            margin-bottom: 2px;
+            animation: slideIn 0.2s ease;
+        }
+        .history-entry.accepted {
+            border-left-color: var(--accent-green);
+            color: var(--accent-green);
+            font-weight: 600;
+        }
+        .history-entry.rejected {
+            border-left-color: var(--accent-red);
+            color: var(--accent-red);
+            font-weight: 600;
+        }
+        .history-entry.halted {
+            border-left-color: var(--accent-yellow);
+            color: var(--accent-yellow);
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Current transition HUD */
+        .current-transition {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 14px;
+            background: linear-gradient(135deg, rgba(0, 212, 255, 0.08), rgba(168, 85, 247, 0.08));
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            margin-bottom: 10px;
+            font-family: 'Consolas', monospace;
+            font-size: 0.95em;
+            min-height: 44px;
+        }
+        .current-transition.active {
+            border-color: var(--accent-orange);
+            box-shadow: 0 0 12px rgba(255, 107, 53, 0.25);
+        }
+        .ct-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 6px;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-light);
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+        .ct-chip.state { color: var(--accent-cyan); border-color: var(--accent-cyan); }
+        .ct-chip.symbol { color: var(--accent-yellow); border-color: var(--accent-yellow); }
+        .ct-chip.write  { color: var(--accent-orange); border-color: var(--accent-orange); }
+        .ct-chip.dir    { color: var(--accent-purple); border-color: var(--accent-purple); }
+        .ct-arrow { color: var(--text-dim); font-size: 1.1em; }
+
+        /* Position indices under tape */
+        .tape-pos {
+            display: flex;
+            justify-content: center;
+            margin-top: 2px;
+            font-size: 0.65em;
+            color: var(--text-dim);
+            font-family: 'Consolas', monospace;
+        }
+        .tape-pos .idx {
+            width: 52px;
+            flex-shrink: 0;
+            text-align: center;
+        }
+        .tape-pos .idx.active { color: var(--accent-cyan); font-weight: 700; }
+        @media (max-width: 900px) {
+            .tape-pos .idx { width: 44px; }
+        }
+        @media (max-width: 500px) {
+            .tape-pos .idx { width: 38px; }
+        }
+
+        /* Help modal */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.75);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal-overlay.show { display: flex; }
+        .modal {
+            background: var(--bg-card);
+            border: 1px solid var(--accent-cyan);
+            border-radius: 12px;
+            max-width: 640px;
+            width: 100%;
+            max-height: 85vh;
+            overflow-y: auto;
+            padding: 22px 26px;
+            box-shadow: 0 8px 40px rgba(0, 212, 255, 0.25);
+        }
+        .modal h2 {
+            color: var(--accent-cyan);
+            margin-bottom: 14px;
+            font-size: 1.2em;
+        }
+        .modal h3 {
+            color: var(--accent-purple);
+            margin: 14px 0 6px;
+            font-size: 0.95em;
+        }
+        .modal table { width: 100%; border-collapse: collapse; font-size: 0.9em; }
+        .modal td { padding: 4px 6px; border-bottom: 1px solid var(--border-color); }
+        .modal td:first-child { width: 140px; }
+        .modal .close-btn {
+            float: right;
+            background: transparent;
+            border: 1px solid var(--accent-red);
+            color: var(--accent-red);
+            padding: 4px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-family: inherit;
+        }
+        .modal .close-btn:hover { background: var(--accent-red); color: #fff; }
+
+        /* Stats */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            gap: 10px;
+        }
+        .stat-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 1.5em;
+            font-weight: 700;
+            color: var(--accent-cyan);
+            font-family: 'Consolas', monospace;
+        }
+        .stat-label {
+            font-size: 0.7em;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            margin-top: 2px;
+            letter-spacing: 0.5px;
+        }
+        .stat-card.status-running .stat-value { color: var(--accent-cyan); }
+        .stat-card.status-accepted .stat-value { color: var(--accent-green); }
+        .stat-card.status-rejected .stat-value { color: var(--accent-red); }
+        .stat-card.status-idle .stat-value { color: var(--text-secondary); }
+
+        /* Config inline form */
+        .config-row {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: flex-end;
+        }
+        .config-row .form-group {
+            flex: 1;
+            min-width: 120px;
+            margin-bottom: 0;
+        }
+
+        /* Keyboard shortcut hints */
+        .kbd {
+            display: inline-block;
+            padding: 1px 6px;
+            font-size: 0.75em;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-light);
+            border-radius: 3px;
+            font-family: 'Consolas', monospace;
+            color: var(--text-dim);
+            margin-left: 4px;
+        }
+
+        /* Example description */
+        .example-desc {
+            font-size: 0.82em;
+            color: var(--text-secondary);
+            margin-top: 8px;
+            padding: 8px 12px;
+            background: var(--bg-secondary);
+            border-radius: 6px;
+            border-left: 3px solid var(--accent-purple);
+            line-height: 1.5;
+        }
+
+        /* Notification toast */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            background: var(--bg-card);
+            border: 1px solid var(--accent-cyan);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 0.9em;
+            z-index: 1000;
+            animation: toastIn 0.3s ease;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+        }
+        .toast.error { border-color: var(--accent-red); }
+        .toast.success { border-color: var(--accent-green); }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Responsive */
+        @media (max-width: 900px) {
+            .main-container {
+                grid-template-columns: 1fr;
+            }
+            .full-width { grid-column: 1; }
+            .header h1 { font-size: 1.3em; }
+            .tape-cell { width: 44px; height: 44px; font-size: 1.1em; }
+            #diagramCanvas { height: 260px; }
+            .config-row { flex-direction: column; }
+            .speed-control { margin-left: 0; margin-top: 8px; width: 100%; }
+        }
+        @media (max-width: 500px) {
+            .main-container { padding: 8px; gap: 10px; }
+            .tape-cell { width: 38px; height: 38px; font-size: 1em; }
+            .controls-row { justify-content: center; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>SIMULADOR DE MAQUINA DE TURING DE JORGE CUENCA UBA</h1>
+    <p>Simulador interactivo &mdash; Define transiciones, visualiza la cinta y el diagrama de estados</p>
+</div>
+
+<div class="main-container">
+
+    <!-- TAPE -->
+    <div class="card full-width">
+        <div class="card-header">
+            <h2>&#9654; Cinta</h2>
+            <span style="font-size:0.75em;color:var(--text-dim)">La cabeza lectora esta resaltada</span>
+        </div>
+        <div class="card-body">
+            <div class="current-transition" id="currentTransition">
+                <span style="color:var(--text-dim);font-size:0.85em;">Listo para ejecutar</span>
+            </div>
+            <div class="tape-wrapper">
+                <div class="tape-label">CINTA DE LA MAQUINA</div>
+                <div id="tapeStrip" class="tape-strip"></div>
+                <div id="tapePos" class="tape-pos"></div>
+            </div>
+            <div id="resultPanel" style="display:none; margin-top:10px; padding:14px 20px; border-radius:8px; text-align:center; font-family:'Consolas',monospace;"></div>
+        </div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div class="card full-width">
+        <div class="card-body" style="padding:12px 16px;">
+            <div class="controls-row">
+                <button class="btn btn-success" id="btnStart" onclick="startExecution()">&#9654; Iniciar <span class="kbd">Space</span></button>
+                <button class="btn btn-warning" id="btnPause" onclick="pauseExecution()" disabled>&#10074;&#10074; Pausar</button>
+                <button class="btn btn-primary" id="btnStepBack" onclick="stepBack()" disabled>&#9194; Atras <span class="kbd">&larr;</span></button>
+                <button class="btn btn-primary" id="btnStep" onclick="stepExecution()">&#9193; Paso <span class="kbd">&rarr;</span></button>
+                <button class="btn btn-danger" id="btnReset" onclick="resetExecution()">&#8634; Reiniciar <span class="kbd">R</span></button>
+                <button class="btn" onclick="runToEnd()" title="Ejecutar hasta terminar sin animacion">&#9193;&#9193; Final</button>
+                <button class="btn" onclick="downloadLog()" title="Descargar historial">&#128229; Log</button>
+                <button class="btn" onclick="showHelp()" title="Ayuda">&#10067;</button>
+                <div class="speed-control">
+                    <label>Velocidad:</label>
+                    <select class="form-input" id="speedPreset" onchange="applySpeedPreset()" style="padding:4px 8px;font-size:0.85em;width:auto;">
+                        <option value="1000">Lenta</option>
+                        <option value="400" selected>Normal</option>
+                        <option value="150">Rapida</option>
+                        <option value="50">Turbo</option>
+                    </select>
+                    <input type="range" id="speedSlider" min="20" max="2000" value="400" step="10" oninput="updateSpeedLabel()">
+                    <span id="speedLabel" style="font-size:0.8em;color:var(--text-secondary);min-width:55px;">400ms</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LEFT: Diagram -->
+    <div class="card">
+        <div class="card-header">
+            <h2>&#9673; Diagrama de Estados</h2>
+            <button class="btn" style="padding:4px 10px;font-size:0.8em;" onclick="resetStatePositions()" title="Re-organizar estados en circulo">&#8634; Organizar</button>
+        </div>
+        <div class="card-body" style="padding:8px;">
+            <canvas id="diagramCanvas"></canvas>
+            <div class="diagram-hint">Arrastra los estados para reposicionarlos. Doble-click en un estado para centrarlo.</div>
+        </div>
+    </div>
+
+    <!-- RIGHT: Stats + History -->
+    <div class="card">
+        <div class="card-header">
+            <h2>&#9776; Estadisticas e Historial</h2>
+            <button class="btn" style="padding:4px 10px;font-size:0.8em;" onclick="clearHistory()">Limpiar</button>
+        </div>
+        <div class="card-body">
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-card" id="statSteps"><div class="stat-value">0</div><div class="stat-label">Pasos</div></div>
+                <div class="stat-card" id="statState"><div class="stat-value">q0</div><div class="stat-label">Estado</div></div>
+                <div class="stat-card" id="statRead"><div class="stat-value">0</div><div class="stat-label">Leidos</div></div>
+                <div class="stat-card" id="statWritten"><div class="stat-value">0</div><div class="stat-label">Escritos</div></div>
+                <div class="stat-card" id="statStatus"><div class="stat-value">Listo</div><div class="stat-label">Estado Maq.</div></div>
+            </div>
+            <div style="margin-top:12px;">
+                <div class="history-log" id="historyLog">
+                    <div class="history-entry" style="color:var(--text-dim)">Selecciona un ejemplo o define tu maquina, luego presiona Iniciar.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Configuration -->
+    <div class="card full-width">
+        <div class="card-header">
+            <h2>&#9881; Configuracion</h2>
+        </div>
+        <div class="card-body">
+            <div class="config-row">
+                <div class="form-group">
+                    <label>Contenido inicial de la cinta</label>
+                    <input type="text" class="form-input" id="inputTape" value="1011" placeholder="Ej: 1011">
+                </div>
+                <div class="form-group">
+                    <label>Estado inicial</label>
+                    <input type="text" class="form-input" id="inputStartState" value="q0" placeholder="q0">
+                </div>
+                <div class="form-group">
+                    <label>Estados de aceptacion (separados por coma)</label>
+                    <input type="text" class="form-input" id="inputAcceptStates" value="qf" placeholder="qf, qa">
+                </div>
+                <div class="form-group">
+                    <label>Estados de rechazo (separados por coma)</label>
+                    <input type="text" class="form-input" id="inputRejectStates" value="" placeholder="qr">
+                </div>
+                <div class="form-group">
+                    <label>Simbolo blanco</label>
+                    <input type="text" class="form-input" id="inputBlank" value="B" placeholder="B" maxlength="1" style="width:60px;">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Code Editor -->
+    <div class="card full-width">
+        <div class="card-header">
+            <h2>&#128187; Editor de Codigo</h2>
+            <div style="display:flex;gap:6px;">
+                <button class="btn" style="padding:4px 10px;font-size:0.8em;" onclick="generateCode()">Generar Codigo</button>
+                <button class="btn btn-primary" style="padding:4px 10px;font-size:0.8em;" onclick="loadCode()">Cargar Codigo</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="form-group" style="margin-bottom:8px;">
+                <label>Formato: estado_actual, simbolo_leido, nuevo_estado, simbolo_escrito, direccion (D=Derecha, I=Izquierda, S=Sin mover). Lineas con // son comentarios.</label>
+            </div>
+            <textarea id="codeEditor" class="form-input" style="width:100%;height:220px;resize:vertical;font-family:'Consolas',monospace;font-size:0.85em;line-height:1.5;tab-size:4;" placeholder="// Escribe las transiciones aqui&#10;// Formato: estado_actual, simbolo_leido, nuevo_estado, simbolo_escrito, direccion&#10;q0, 0, q0, 0, D&#10;q0, 1, q0, 1, D&#10;q0, B, qf, B, S"></textarea>
+        </div>
+    </div>
+
+    <!-- Examples -->
+    <div class="card">
+        <div class="card-header">
+            <h2>&#128218; Ejemplos Precargados</h2>
+        </div>
+        <div class="card-body">
+            <div class="form-group">
+                <label>Selecciona un ejemplo</label>
+                <select class="form-input" id="selectExample" onchange="loadExample()">
+                    <option value="">-- Seleccionar --</option>
+                </select>
+            </div>
+            <div class="example-desc" id="exampleDesc" style="display:none;"></div>
+            <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn" onclick="exportConfig()">&#128190; Exportar JSON</button>
+                <button class="btn" onclick="document.getElementById('importFile').click()">&#128194; Importar JSON</button>
+                <input type="file" id="importFile" accept=".json" style="display:none;" onchange="importConfig(event)">
+            </div>
+        </div>
+    </div>
+
+    <!-- Transition table -->
+    <div class="card">
+        <div class="card-header">
+            <h2>&#9999; Tabla de Transiciones <span id="transitionCount" style="font-size:0.75em;color:var(--text-dim);margin-left:8px;"></span></h2>
+            <button class="btn" style="padding:4px 10px;font-size:0.8em;" onclick="addTransitionRow()">+ Agregar</button>
+        </div>
+        <div class="card-body" style="padding:8px;">
+            <div class="transition-table-wrap">
+                <table class="transition-table" id="transitionTable">
+                    <thead>
+                        <tr>
+                            <th>Estado Actual</th>
+                            <th>Lee</th>
+                            <th>Nuevo Estado</th>
+                            <th>Escribe</th>
+                            <th>Dir.</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="transitionBody"></tbody>
+                </table>
+            </div>
+            <button class="btn" style="margin-top:8px;width:100%;justify-content:center;" onclick="applyTransitions()">&#10003; Aplicar Cambios</button>
+        </div>
+    </div>
+
+</div>
+
+<!-- Help modal -->
+<div class="modal-overlay" id="helpModal" onclick="if(event.target===this)hideHelp()">
+    <div class="modal">
+        <button class="close-btn" onclick="hideHelp()">Cerrar</button>
+        <h2>&#10067; Ayuda del Simulador</h2>
+
+        <h3>Atajos de teclado</h3>
+        <table>
+            <tr><td><span class="kbd">Espacio</span></td><td>Iniciar / Pausar ejecucion</td></tr>
+            <tr><td><span class="kbd">&rarr;</span></td><td>Avanzar un paso</td></tr>
+            <tr><td><span class="kbd">&larr;</span></td><td>Retroceder un paso</td></tr>
+            <tr><td><span class="kbd">R</span></td><td>Reiniciar a estado inicial</td></tr>
+            <tr><td><span class="kbd">F</span></td><td>Ejecutar hasta el final (instantaneo)</td></tr>
+            <tr><td><span class="kbd">?</span></td><td>Mostrar / ocultar esta ayuda</td></tr>
+        </table>
+
+        <h3>Como funciona la Maquina de Turing</h3>
+        <p style="font-size:0.9em;line-height:1.6;color:var(--text-secondary);">
+            Una Maquina de Turing es un modelo matematico de computacion con:
+        </p>
+        <ul style="font-size:0.9em;line-height:1.6;color:var(--text-secondary);padding-left:22px;">
+            <li><b>Cinta infinita</b> con celdas, cada una con un simbolo o blanco (B).</li>
+            <li><b>Cabeza lectora/escritora</b> posicionada en una celda.</li>
+            <li><b>Conjunto de estados</b> (q0, q1, ..., qf).</li>
+            <li><b>Funcion de transicion</b>: dado (estado, simbolo leido) decide (nuevo estado, simbolo escrito, direccion).</li>
+        </ul>
+
+        <h3>Formato de las transiciones</h3>
+        <p style="font-size:0.9em;color:var(--text-secondary);">
+            Cada transicion tiene 5 campos:
+            <code style="background:var(--bg-secondary);padding:2px 6px;border-radius:4px;">estado_actual, simbolo_leido, nuevo_estado, simbolo_escrito, direccion</code>
+        </p>
+        <p style="font-size:0.9em;color:var(--text-secondary);">
+            Direccion: <b>D</b> = Derecha, <b>I</b> = Izquierda, <b>S</b> = Sin mover.
+        </p>
+
+        <h3>Interpretacion de resultados</h3>
+        <ul style="font-size:0.9em;line-height:1.6;color:var(--text-secondary);padding-left:22px;">
+            <li><b style="color:var(--accent-green)">ACEPTADA</b>: la maquina llego a un estado de aceptacion.</li>
+            <li><b style="color:var(--accent-red)">RECHAZADA</b>: no hay transicion aplicable y el estado no es de aceptacion.</li>
+        </ul>
+
+        <h3>Consejos</h3>
+        <ul style="font-size:0.9em;line-height:1.6;color:var(--text-secondary);padding-left:22px;">
+            <li>Puedes <b>arrastrar</b> los estados en el diagrama para mejor visualizacion.</li>
+            <li>El boton <b>Final</b> ejecuta la maquina a maxima velocidad.</li>
+            <li>Exporta tu configuracion a JSON para guardar o compartir tus programas.</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// TURING MACHINE ENGINE
+// ============================================================
+class TuringMachine {
+    constructor() {
+        this.reset();
+    }
+
+    reset() {
+        this.tape = {};
+        this.headPosition = 0;
+        this.currentState = 'q0';
+        this.startState = 'q0';
+        this.transitions = {};
+        this.acceptStates = new Set(['qf']);
+        this.rejectStates = new Set();
+        this.blankSymbol = 'B';
+        this.halted = false;
+        this.accepted = null;
+        this.stepCount = 0;
+        this.symbolsRead = 0;
+        this.symbolsWritten = 0;
+        this.history = [];
+        this.snapshots = [];
+        this.initialTapeStr = '';
+        this.lastTransitionKey = null;
+        this.lastTransitionInfo = null;
+    }
+
+    snapshot() {
+        return {
+            tape: {...this.tape},
+            headPosition: this.headPosition,
+            currentState: this.currentState,
+            halted: this.halted,
+            accepted: this.accepted,
+            stepCount: this.stepCount,
+            symbolsRead: this.symbolsRead,
+            symbolsWritten: this.symbolsWritten,
+            lastTransitionKey: this.lastTransitionKey,
+            lastTransitionInfo: this.lastTransitionInfo ? {...this.lastTransitionInfo} : null,
+        };
+    }
+
+    restoreSnapshot(s) {
+        this.tape = {...s.tape};
+        this.headPosition = s.headPosition;
+        this.currentState = s.currentState;
+        this.halted = s.halted;
+        this.accepted = s.accepted;
+        this.stepCount = s.stepCount;
+        this.symbolsRead = s.symbolsRead;
+        this.symbolsWritten = s.symbolsWritten;
+        this.lastTransitionKey = s.lastTransitionKey;
+        this.lastTransitionInfo = s.lastTransitionInfo ? {...s.lastTransitionInfo} : null;
+    }
+
+    stepBack() {
+        if (this.snapshots.length === 0) return false;
+        const snap = this.snapshots.pop();
+        this.restoreSnapshot(snap);
+        if (this.history.length > 0) this.history.pop();
+        return true;
+    }
+
+    loadProgram(config) {
+        this.transitions = {};
+        this.startState = config.estadoInicial || 'q0';
+        this.currentState = this.startState;
+        this.acceptStates = new Set(config.estadosAceptacion || ['qf']);
+        this.rejectStates = new Set(config.estadosRechazo || []);
+        this.blankSymbol = config.simboloBlanco || 'B';
+        this.halted = false;
+        this.accepted = null;
+        this.stepCount = 0;
+        this.symbolsRead = 0;
+        this.symbolsWritten = 0;
+        this.history = [];
+        this.snapshots = [];
+        this.lastTransitionKey = null;
+        this.lastTransitionInfo = null;
+
+        // Load tape
+        this.tape = {};
+        this.headPosition = 0;
+        const tapeStr = config.cintaInicial || '';
+        this.initialTapeStr = tapeStr;
+        for (let i = 0; i < tapeStr.length; i++) {
+            this.tape[i] = tapeStr[i];
+        }
+
+        // Load transitions
+        if (config.transiciones) {
+            for (const t of config.transiciones) {
+                const key = t.estadoActual + ',' + t.simboloLeido;
+                const dir = t.direccion === 'I' ? 'L' : (t.direccion === 'D' ? 'R' : 'S');
+                this.transitions[key] = {
+                    newState: t.nuevoEstado,
+                    writeSymbol: t.simboloEscrito,
+                    direction: dir
+                };
+            }
+        }
+    }
+
+    readSymbol() {
+        return this.tape[this.headPosition] !== undefined ? this.tape[this.headPosition] : this.blankSymbol;
+    }
+
+    step() {
+        if (this.halted) return null;
+
+        // Save snapshot BEFORE any state change, so stepBack can restore.
+        this.snapshots.push(this.snapshot());
+        // Cap memory: keep only the last 2000 snapshots (enough for undo UX).
+        if (this.snapshots.length > 2000) this.snapshots.shift();
+
+        const symbol = this.readSymbol();
+        this.symbolsRead++;
+        const key = this.currentState + ',' + symbol;
+        const transition = this.transitions[key];
+
+        if (!transition) {
+            this.halted = true;
+            // Accept if halted in an accept state, otherwise reject.
+            this.accepted = this.acceptStates.has(this.currentState);
+            this.lastTransitionKey = null;
+            this.lastTransitionInfo = null;
+            return {
+                type: 'halt',
+                accepted: this.accepted,
+                state: this.currentState,
+                symbol: symbol,
+                step: this.stepCount
+            };
+        }
+
+        const prevState = this.currentState;
+        const prevSymbol = symbol;
+        const prevPos = this.headPosition;
+
+        // Write
+        if (transition.writeSymbol !== prevSymbol) {
+            this.symbolsWritten++;
+        }
+        this.tape[this.headPosition] = transition.writeSymbol;
+
+        // Move
+        if (transition.direction === 'L') this.headPosition--;
+        else if (transition.direction === 'R') this.headPosition++;
+
+        // Change state
+        this.currentState = transition.newState;
+        this.stepCount++;
+        this.lastTransitionKey = key;
+        this.lastTransitionInfo = {
+            prevState: prevState,
+            read: prevSymbol,
+            newState: transition.newState,
+            wrote: transition.writeSymbol,
+            direction: transition.direction === 'L' ? 'I' : (transition.direction === 'R' ? 'D' : 'S'),
+        };
+
+        // Check if new state is accept/reject
+        if (this.acceptStates.has(this.currentState)) {
+            // Check if there's a transition from this state for current symbol
+            const nextSymbol = this.readSymbol();
+            const nextKey = this.currentState + ',' + nextSymbol;
+            if (!this.transitions[nextKey]) {
+                this.halted = true;
+                this.accepted = true;
+            }
+        } else if (this.rejectStates.has(this.currentState)) {
+            const nextSymbol = this.readSymbol();
+            const nextKey = this.currentState + ',' + nextSymbol;
+            if (!this.transitions[nextKey]) {
+                this.halted = true;
+                this.accepted = false;
+            }
+        }
+
+        const dirLabel = transition.direction === 'L' ? 'I' : (transition.direction === 'R' ? 'D' : 'S');
+
+        const result = {
+            type: this.halted ? 'halt' : 'step',
+            step: this.stepCount,
+            prevState: prevState,
+            symbol: prevSymbol,
+            writeSymbol: transition.writeSymbol,
+            direction: dirLabel,
+            newState: this.currentState,
+            headPos: this.headPosition,
+            accepted: this.accepted
+        };
+
+        this.history.push(result);
+        return result;
+    }
+
+    resetToInitial() {
+        const config = this.exportConfig();
+        config.cintaInicial = this.initialTapeStr;
+        this.loadProgram(config);
+    }
+
+    getTapeBounds() {
+        const positions = Object.keys(this.tape).map(Number);
+        positions.push(this.headPosition);
+        if (positions.length === 0) return { min: -5, max: 5 };
+        const min = Math.min(...positions);
+        const max = Math.max(...positions);
+        return { min: min - 5, max: max + 5 };
+    }
+
+    getAllStates() {
+        const states = new Set();
+        states.add(this.startState);
+        for (const key in this.transitions) {
+            const [state] = key.split(',');
+            states.add(state);
+            states.add(this.transitions[key].newState);
+        }
+        for (const s of this.acceptStates) states.add(s);
+        for (const s of this.rejectStates) states.add(s);
+        return Array.from(states).sort();
+    }
+
+    exportConfig() {
+        const transiciones = [];
+        for (const key in this.transitions) {
+            const [estado, simbolo] = key.split(',');
+            const t = this.transitions[key];
+            const dir = t.direction === 'L' ? 'I' : (t.direction === 'R' ? 'D' : 'S');
+            transiciones.push({
+                estadoActual: estado,
+                simboloLeido: simbolo,
+                nuevoEstado: t.newState,
+                simboloEscrito: t.writeSymbol,
+                direccion: dir
+            });
+        }
+        return {
+            nombre: 'Maquina de Turing',
+            estadoInicial: this.startState,
+            estadosAceptacion: Array.from(this.acceptStates),
+            estadosRechazo: Array.from(this.rejectStates),
+            simboloBlanco: this.blankSymbol,
+            cintaInicial: this.initialTapeStr,
+            transiciones: transiciones
+        };
+    }
+}
+
+// ============================================================
+// EXAMPLES
+// ============================================================
+const EXAMPLES = [
+    {
+        nombre: 'Incrementador Binario',
+        descripcion: 'Suma 1 a un numero binario. Recorre la cinta hasta el final, luego retrocede sumando con acarreo. Ejemplo: 1011 -> 1100.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qf'],
+        estadosRechazo: [],
+        simboloBlanco: 'B',
+        cintaInicial: '1011',
+        transiciones: [
+            { estadoActual: 'q0', simboloLeido: '0', nuevoEstado: 'q0', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q0', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'B', nuevoEstado: 'q1', simboloEscrito: 'B', direccion: 'I' },
+            { estadoActual: 'q1', simboloLeido: '0', nuevoEstado: 'qf', simboloEscrito: '1', direccion: 'S' },
+            { estadoActual: 'q1', simboloLeido: '1', nuevoEstado: 'q1', simboloEscrito: '0', direccion: 'I' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'qf', simboloEscrito: '1', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Verificador de Palindromos',
+        descripcion: 'Verifica si una cadena binaria es un palindromo. Marca el primer simbolo, va al final para comparar, y repite. Acepta si es palindromo. Ejemplo: 1001 -> Aceptado.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qacc'],
+        estadosRechazo: ['qrej'],
+        simboloBlanco: 'B',
+        cintaInicial: '1001',
+        transiciones: [
+            // Check first char = 0
+            { estadoActual: 'q0', simboloLeido: '0', nuevoEstado: 'q1', simboloEscrito: 'X', direccion: 'D' },
+            // Check first char = 1
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q2', simboloEscrito: 'X', direccion: 'D' },
+            // All matched
+            { estadoActual: 'q0', simboloLeido: 'X', nuevoEstado: 'qacc', simboloEscrito: 'X', direccion: 'S' },
+            { estadoActual: 'q0', simboloLeido: 'B', nuevoEstado: 'qacc', simboloEscrito: 'B', direccion: 'S' },
+            // q1: saw 0 at start, go right to find end
+            { estadoActual: 'q1', simboloLeido: '0', nuevoEstado: 'q1', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: '1', nuevoEstado: 'q1', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: 'X', nuevoEstado: 'q3', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'q3', simboloEscrito: 'B', direccion: 'I' },
+            // q2: saw 1 at start, go right to find end
+            { estadoActual: 'q2', simboloLeido: '0', nuevoEstado: 'q2', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'q2', simboloLeido: '1', nuevoEstado: 'q2', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q2', simboloLeido: 'X', nuevoEstado: 'q4', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: 'B', nuevoEstado: 'q4', simboloEscrito: 'B', direccion: 'I' },
+            // q3: check last = 0 (started with 0)
+            { estadoActual: 'q3', simboloLeido: '0', nuevoEstado: 'q5', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'q3', simboloLeido: '1', nuevoEstado: 'qrej', simboloEscrito: '1', direccion: 'S' },
+            { estadoActual: 'q3', simboloLeido: 'X', nuevoEstado: 'qacc', simboloEscrito: 'X', direccion: 'S' },
+            // q4: check last = 1 (started with 1)
+            { estadoActual: 'q4', simboloLeido: '1', nuevoEstado: 'q5', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'q4', simboloLeido: '0', nuevoEstado: 'qrej', simboloEscrito: '0', direccion: 'S' },
+            { estadoActual: 'q4', simboloLeido: 'X', nuevoEstado: 'qacc', simboloEscrito: 'X', direccion: 'S' },
+            // q5: go back to start
+            { estadoActual: 'q5', simboloLeido: '0', nuevoEstado: 'q5', simboloEscrito: '0', direccion: 'I' },
+            { estadoActual: 'q5', simboloLeido: '1', nuevoEstado: 'q5', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'q5', simboloLeido: 'X', nuevoEstado: 'q0', simboloEscrito: 'X', direccion: 'D' },
+        ]
+    },
+    {
+        nombre: 'Suma Unaria (1+1)',
+        descripcion: 'Suma dos numeros en notacion unaria separados por "+". Reemplaza el "+" por "1" y borra el ultimo "1". Ejemplo: 111+11 (3+2) -> 11111 (5).',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qf'],
+        estadosRechazo: [],
+        simboloBlanco: 'B',
+        cintaInicial: '111+11',
+        transiciones: [
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q0', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '+', nuevoEstado: 'q1', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: '1', nuevoEstado: 'q1', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'q2', simboloEscrito: 'B', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: '1', nuevoEstado: 'qf', simboloEscrito: 'B', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Igual cantidad de 0s y 1s',
+        descripcion: 'Verifica si una cadena tiene la misma cantidad de 0s y 1s. Marca un 0 y luego un 1 en cada pasada. Acepta si todos quedan marcados. Ejemplo: 0110 -> Aceptado.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qacc'],
+        estadosRechazo: ['qrej'],
+        simboloBlanco: 'B',
+        cintaInicial: '0110',
+        transiciones: [
+            // q0: find unmarked 0
+            { estadoActual: 'q0', simboloLeido: 'X', nuevoEstado: 'q0', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'Y', nuevoEstado: 'q0', simboloEscrito: 'Y', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '0', nuevoEstado: 'q1', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q3', simboloEscrito: 'Y', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'B', nuevoEstado: 'qacc', simboloEscrito: 'B', direccion: 'S' },
+            // q1: found 0, now find unmarked 1
+            { estadoActual: 'q1', simboloLeido: '0', nuevoEstado: 'q1', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: 'Y', nuevoEstado: 'q1', simboloEscrito: 'Y', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: '1', nuevoEstado: 'q2', simboloEscrito: 'Y', direccion: 'I' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'qrej', simboloEscrito: 'B', direccion: 'S' },
+            // q2: go back to start
+            { estadoActual: 'q2', simboloLeido: '0', nuevoEstado: 'q2', simboloEscrito: '0', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: 'Y', nuevoEstado: 'q2', simboloEscrito: 'Y', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: 'X', nuevoEstado: 'q0', simboloEscrito: 'X', direccion: 'D' },
+            // q3: found 1 first, now find unmarked 0
+            { estadoActual: 'q3', simboloLeido: '1', nuevoEstado: 'q3', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q3', simboloLeido: 'X', nuevoEstado: 'q3', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'q3', simboloLeido: '0', nuevoEstado: 'q4', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'q3', simboloLeido: 'B', nuevoEstado: 'qrej', simboloEscrito: 'B', direccion: 'S' },
+            // q4: go back to start
+            { estadoActual: 'q4', simboloLeido: '1', nuevoEstado: 'q4', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'q4', simboloLeido: 'X', nuevoEstado: 'q4', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'q4', simboloLeido: 'Y', nuevoEstado: 'q0', simboloEscrito: 'Y', direccion: 'D' },
+        ]
+    },
+    {
+        nombre: 'Conversor Binario a Decimal',
+        descripcion: 'Convierte un numero binario a su representacion decimal. Usa el algoritmo de duplicacion sucesiva: por cada bit (de izquierda a derecha), multiplica el resultado acumulado por 2 y suma el bit. El resultado decimal se construye a la izquierda del separador #. Al finalizar, solo quedan los digitos decimales en la cinta. Ejemplo: 1011 -> 11, 1101 -> 13, 10100 -> 20.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qf'],
+        estadosRechazo: [],
+        simboloBlanco: 'B',
+        cintaInicial: '1011',
+        transiciones: [
+            // Inicializacion: mover a la izquierda para crear area decimal
+            { estadoActual: 'q0', simboloLeido: '0', nuevoEstado: 'q1', simboloEscrito: '0', direccion: 'I' },
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q1', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'q2', simboloEscrito: '#', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: 'B', nuevoEstado: 'q3', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'q3', simboloLeido: '#', nuevoEstado: 'qr', simboloEscrito: '#', direccion: 'D' },
+            // Leer siguiente bit no procesado
+            { estadoActual: 'qr', simboloLeido: 'X', nuevoEstado: 'qr', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'qr', simboloLeido: '0', nuevoEstado: 'qb0', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'qr', simboloLeido: '1', nuevoEstado: 'qb1', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'qr', simboloLeido: 'B', nuevoEstado: 'qc', simboloEscrito: 'B', direccion: 'I' },
+            // Bit=0: ir a la izquierda hasta # para duplicar
+            { estadoActual: 'qb0', simboloLeido: 'X', nuevoEstado: 'qb0', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'qb0', simboloLeido: '#', nuevoEstado: 'qd0', simboloEscrito: '#', direccion: 'I' },
+            // Bit=1: ir a la izquierda hasta # para duplicar+1
+            { estadoActual: 'qb1', simboloLeido: 'X', nuevoEstado: 'qb1', simboloEscrito: 'X', direccion: 'I' },
+            { estadoActual: 'qb1', simboloLeido: '#', nuevoEstado: 'qd1', simboloEscrito: '#', direccion: 'I' },
+            // Duplicar decimal con acarreo=0 (procesando de LSD a MSD, izquierda)
+            { estadoActual: 'qd0', simboloLeido: '0', nuevoEstado: 'qd0', simboloEscrito: '0', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '1', nuevoEstado: 'qd0', simboloEscrito: '2', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '2', nuevoEstado: 'qd0', simboloEscrito: '4', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '3', nuevoEstado: 'qd0', simboloEscrito: '6', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '4', nuevoEstado: 'qd0', simboloEscrito: '8', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '5', nuevoEstado: 'qd1', simboloEscrito: '0', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '6', nuevoEstado: 'qd1', simboloEscrito: '2', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '7', nuevoEstado: 'qd1', simboloEscrito: '4', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '8', nuevoEstado: 'qd1', simboloEscrito: '6', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: '9', nuevoEstado: 'qd1', simboloEscrito: '8', direccion: 'I' },
+            { estadoActual: 'qd0', simboloLeido: 'B', nuevoEstado: 'qg', simboloEscrito: 'B', direccion: 'D' },
+            // Duplicar decimal con acarreo=1
+            { estadoActual: 'qd1', simboloLeido: '0', nuevoEstado: 'qd0', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '1', nuevoEstado: 'qd0', simboloEscrito: '3', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '2', nuevoEstado: 'qd0', simboloEscrito: '5', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '3', nuevoEstado: 'qd0', simboloEscrito: '7', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '4', nuevoEstado: 'qd0', simboloEscrito: '9', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '5', nuevoEstado: 'qd1', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '6', nuevoEstado: 'qd1', simboloEscrito: '3', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '7', nuevoEstado: 'qd1', simboloEscrito: '5', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '8', nuevoEstado: 'qd1', simboloEscrito: '7', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: '9', nuevoEstado: 'qd1', simboloEscrito: '9', direccion: 'I' },
+            { estadoActual: 'qd1', simboloLeido: 'B', nuevoEstado: 'qg', simboloEscrito: '1', direccion: 'D' },
+            // Volver al area binaria (ir a la derecha)
+            { estadoActual: 'qg', simboloLeido: '0', nuevoEstado: 'qg', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '1', nuevoEstado: 'qg', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '2', nuevoEstado: 'qg', simboloEscrito: '2', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '3', nuevoEstado: 'qg', simboloEscrito: '3', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '4', nuevoEstado: 'qg', simboloEscrito: '4', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '5', nuevoEstado: 'qg', simboloEscrito: '5', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '6', nuevoEstado: 'qg', simboloEscrito: '6', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '7', nuevoEstado: 'qg', simboloEscrito: '7', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '8', nuevoEstado: 'qg', simboloEscrito: '8', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '9', nuevoEstado: 'qg', simboloEscrito: '9', direccion: 'D' },
+            { estadoActual: 'qg', simboloLeido: '#', nuevoEstado: 'qr', simboloEscrito: '#', direccion: 'D' },
+            // Limpieza: borrar X y # al terminar
+            { estadoActual: 'qc', simboloLeido: 'X', nuevoEstado: 'qc', simboloEscrito: 'B', direccion: 'I' },
+            { estadoActual: 'qc', simboloLeido: '#', nuevoEstado: 'qf', simboloEscrito: 'B', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Complemento Binario',
+        descripcion: 'Invierte cada bit de una cadena binaria (0->1, 1->0). Recorre toda la cinta y se detiene al encontrar blanco. Ejemplo: 10110 -> 01001.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qf'],
+        estadosRechazo: [],
+        simboloBlanco: 'B',
+        cintaInicial: '10110',
+        transiciones: [
+            { estadoActual: 'q0', simboloLeido: '0', nuevoEstado: 'q0', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q0', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'B', nuevoEstado: 'qf', simboloEscrito: 'B', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Duplicador de 1s',
+        descripcion: 'Duplica una cadena de 1s. Por cada "1" en la entrada, produce dos "1" en la salida separados por "=". Ejemplo: 111 -> 111=111111.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qf'],
+        estadosRechazo: [],
+        simboloBlanco: 'B',
+        cintaInicial: '111',
+        transiciones: [
+            // q0: find leftmost unmarked 1
+            { estadoActual: 'q0', simboloLeido: 'X', nuevoEstado: 'q0', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '1', nuevoEstado: 'q1', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: '=', nuevoEstado: 'q5', simboloEscrito: '=', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'B', nuevoEstado: 'q4', simboloEscrito: '=', direccion: 'D' },
+            // q1: go right past remaining 1s and = to end
+            { estadoActual: 'q1', simboloLeido: '1', nuevoEstado: 'q1', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: '=', nuevoEstado: 'q1', simboloEscrito: '=', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'q2', simboloEscrito: '1', direccion: 'D' },
+            // q2: write second 1
+            { estadoActual: 'q2', simboloLeido: 'B', nuevoEstado: 'q3', simboloEscrito: '1', direccion: 'I' },
+            // q3: go back to start
+            { estadoActual: 'q3', simboloLeido: '1', nuevoEstado: 'q3', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'q3', simboloLeido: '=', nuevoEstado: 'q3', simboloEscrito: '=', direccion: 'I' },
+            { estadoActual: 'q3', simboloLeido: 'X', nuevoEstado: 'q0', simboloEscrito: 'X', direccion: 'D' },
+            // q4: first time hitting blank, wrote =, now need to handle. Go to q0 start process but first mark separator done.
+            // Actually let's restart. After writing = we go back.
+            { estadoActual: 'q4', simboloLeido: 'B', nuevoEstado: 'q5', simboloEscrito: 'B', direccion: 'I' },
+            // q5: all done, restore Xs to 1s
+            { estadoActual: 'q5', simboloLeido: 'X', nuevoEstado: 'q5', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q5', simboloLeido: '=', nuevoEstado: 'q5', simboloEscrito: '=', direccion: 'D' },
+            { estadoActual: 'q5', simboloLeido: '1', nuevoEstado: 'q5', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'q5', simboloLeido: 'B', nuevoEstado: 'qf', simboloEscrito: 'B', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Lenguaje a^n b^n',
+        descripcion: 'Reconoce el lenguaje {a^n b^n : n >= 0}: tantas "a" como "b", en ese orden. Marca una "a" con X, busca una "b" y la marca con Y, vuelve al inicio. Ejemplo: aaabbb -> Aceptado; aabbb -> Rechazado.',
+        estadoInicial: 'q0',
+        estadosAceptacion: ['qacc'],
+        estadosRechazo: ['qrej'],
+        simboloBlanco: 'B',
+        cintaInicial: 'aaabbb',
+        transiciones: [
+            // q0: buscar una "a" sin marcar
+            { estadoActual: 'q0', simboloLeido: 'a', nuevoEstado: 'q1', simboloEscrito: 'X', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'Y', nuevoEstado: 'q3', simboloEscrito: 'Y', direccion: 'D' },
+            { estadoActual: 'q0', simboloLeido: 'B', nuevoEstado: 'qacc', simboloEscrito: 'B', direccion: 'S' },
+            { estadoActual: 'q0', simboloLeido: 'b', nuevoEstado: 'qrej', simboloEscrito: 'b', direccion: 'S' },
+            // q1: avanzar hasta encontrar primera "b" sin marcar
+            { estadoActual: 'q1', simboloLeido: 'a', nuevoEstado: 'q1', simboloEscrito: 'a', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: 'Y', nuevoEstado: 'q1', simboloEscrito: 'Y', direccion: 'D' },
+            { estadoActual: 'q1', simboloLeido: 'b', nuevoEstado: 'q2', simboloEscrito: 'Y', direccion: 'I' },
+            { estadoActual: 'q1', simboloLeido: 'B', nuevoEstado: 'qrej', simboloEscrito: 'B', direccion: 'S' },
+            // q2: volver al inicio
+            { estadoActual: 'q2', simboloLeido: 'a', nuevoEstado: 'q2', simboloEscrito: 'a', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: 'Y', nuevoEstado: 'q2', simboloEscrito: 'Y', direccion: 'I' },
+            { estadoActual: 'q2', simboloLeido: 'X', nuevoEstado: 'q0', simboloEscrito: 'X', direccion: 'D' },
+            // q3: verificar que no queden "b" despues de la zona de Y
+            { estadoActual: 'q3', simboloLeido: 'Y', nuevoEstado: 'q3', simboloEscrito: 'Y', direccion: 'D' },
+            { estadoActual: 'q3', simboloLeido: 'B', nuevoEstado: 'qacc', simboloEscrito: 'B', direccion: 'S' },
+            { estadoActual: 'q3', simboloLeido: 'b', nuevoEstado: 'qrej', simboloEscrito: 'b', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Busy Beaver de 3 estados',
+        descripcion: 'La famosa maquina de Tibor Rado: con solo 3 estados no-halt (A, B, C) y alfabeto {0, 1} ejecuta exactamente 14 pasos y produce 6 unos antes de detenerse. Demostracion clasica del campo de la indecidibilidad. Cinta inicial: toda en blanco.',
+        estadoInicial: 'A',
+        estadosAceptacion: ['H'],
+        estadosRechazo: [],
+        simboloBlanco: '0',
+        cintaInicial: '0',
+        transiciones: [
+            { estadoActual: 'A', simboloLeido: '0', nuevoEstado: 'B', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'A', simboloLeido: '1', nuevoEstado: 'C', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'B', simboloLeido: '0', nuevoEstado: 'A', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'B', simboloLeido: '1', nuevoEstado: 'B', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'C', simboloLeido: '0', nuevoEstado: 'B', simboloEscrito: '1', direccion: 'I' },
+            { estadoActual: 'C', simboloLeido: '1', nuevoEstado: 'H', simboloEscrito: '1', direccion: 'S' },
+        ]
+    },
+    {
+        nombre: 'Cero o Uno final (Paridad)',
+        descripcion: 'Determina si una cadena binaria tiene una cantidad par o impar de 1s. Acepta si es par (estado qpar), rechaza si es impar. Ejemplo: 1101 tiene 3 unos -> Rechazado; 1010 tiene 2 unos -> Aceptado.',
+        estadoInicial: 'qpar',
+        estadosAceptacion: ['qpar'],
+        estadosRechazo: ['qimpar'],
+        simboloBlanco: 'B',
+        cintaInicial: '1010',
+        transiciones: [
+            { estadoActual: 'qpar', simboloLeido: '0', nuevoEstado: 'qpar', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'qpar', simboloLeido: '1', nuevoEstado: 'qimpar', simboloEscrito: '1', direccion: 'D' },
+            { estadoActual: 'qimpar', simboloLeido: '0', nuevoEstado: 'qimpar', simboloEscrito: '0', direccion: 'D' },
+            { estadoActual: 'qimpar', simboloLeido: '1', nuevoEstado: 'qpar', simboloEscrito: '1', direccion: 'D' },
+        ]
+    }
+];
+
+// ============================================================
+// GLOBAL STATE
+// ============================================================
+const machine = new TuringMachine();
+let intervalId = null;
+let isRunning = false;
+const MAX_STEPS = 10000;
+
+// Persistent positions for each state in the diagram (for drag & drop).
+// Keys: state name; values: { x, y } in pixel coords relative to the canvas.
+let statePositions = {};
+let dragState = null;          // state name currently being dragged
+let dragOffset = { x: 0, y: 0 };
+
+// ============================================================
+// TAPE RENDERING
+// ============================================================
+function renderTape() {
+    const strip = document.getElementById('tapeStrip');
+    const posEl = document.getElementById('tapePos');
+    const bounds = machine.getTapeBounds();
+    const visibleMin = Math.min(bounds.min, machine.headPosition - 12);
+    const visibleMax = Math.max(bounds.max, machine.headPosition + 12);
+
+    let html = '';
+    let posHtml = '';
+    for (let i = visibleMin; i <= visibleMax; i++) {
+        const symbol = machine.tape[i] !== undefined ? machine.tape[i] : machine.blankSymbol;
+        const isActive = i === machine.headPosition;
+        const isBlank = symbol === machine.blankSymbol;
+        let cls = 'tape-cell';
+        if (isActive) cls += ' active';
+        if (isBlank) cls += ' blank';
+
+        html += `<div class="${cls}" data-pos="${i}">`;
+        html += escapeHtml(String(symbol));
+        if (isActive) {
+            html += '<div class="head-indicator"><div class="head-arrow">&#9650;</div></div>';
+        }
+        html += '</div>';
+
+        posHtml += `<span class="idx${isActive ? ' active' : ''}">${i}</span>`;
+    }
+    strip.innerHTML = html;
+    if (posEl) posEl.innerHTML = posHtml;
+}
+
+function flashCell(pos) {
+    const cells = document.querySelectorAll('.tape-cell');
+    cells.forEach(c => {
+        if (parseInt(c.dataset.pos) === pos) {
+            c.classList.add('written');
+            setTimeout(() => c.classList.remove('written'), 400);
+        }
+    });
+}
+
+// ============================================================
+// STATE DIAGRAM RENDERING
+// ============================================================
+// Auto-layout states in a circle and store into `statePositions`.
+// Only states without an existing position get one (so manual drags survive).
+function ensureStatePositions(canvasW, canvasH) {
+    const states = machine.getAllStates();
+    const cx = canvasW / 2;
+    const cy = canvasH / 2;
+    const radius = Math.min(canvasW, canvasH) / 2 - 55;
+
+    // Purge positions of states that no longer exist.
+    for (const s in statePositions) {
+        if (!states.includes(s)) delete statePositions[s];
+    }
+
+    // Add missing ones around the circle.
+    const missing = states.filter(s => !statePositions[s]);
+    const total = states.length;
+    missing.forEach((s) => {
+        const idx = states.indexOf(s);
+        const angle = -Math.PI / 2 + (2 * Math.PI * idx) / Math.max(1, total);
+        statePositions[s] = (total === 1)
+            ? { x: cx, y: cy }
+            : { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
+    });
+}
+
+function resetStatePositions() {
+    statePositions = {};
+    drawStateDiagram();
+    showToast('Estados reorganizados', 'success');
+}
+
+function drawStateDiagram() {
+    const canvas = document.getElementById('diagramCanvas');
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width - 16;
+    canvas.height = canvas.offsetHeight;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width;
+    const H = canvas.height;
+
+    ctx.clearRect(0, 0, W, H);
+
+    const states = machine.getAllStates();
+    if (states.length === 0) return;
+
+    ensureStatePositions(W, H);
+    const cx = W / 2, cy = H / 2;
+    const stateRadius = Math.min(24, Math.max(16, 220 / states.length));
+    const positions = statePositions;
+
+    // Clamp positions inside canvas (so drags don't escape).
+    for (const s of states) {
+        positions[s].x = Math.max(stateRadius + 6, Math.min(W - stateRadius - 6, positions[s].x));
+        positions[s].y = Math.max(stateRadius + 6, Math.min(H - stateRadius - 6, positions[s].y));
+    }
+
+    // Group transitions by from->to
+    const transitionGroups = {};
+    for (const key in machine.transitions) {
+        const [fromState, symbol] = key.split(',');
+        const t = machine.transitions[key];
+        const gKey = fromState + '->' + t.newState;
+        if (!transitionGroups[gKey]) transitionGroups[gKey] = [];
+        const dirLabel = t.direction === 'L' ? 'I' : (t.direction === 'R' ? 'D' : 'S');
+        transitionGroups[gKey].push(symbol + '/' + t.writeSymbol + ',' + dirLabel);
+    }
+
+    // Draw transitions
+    for (const gKey in transitionGroups) {
+        const [from, to] = gKey.split('->');
+        const labels = transitionGroups[gKey];
+        const labelText = labels.join(' | ');
+        const isActive = machine.lastTransitionKey &&
+            machine.lastTransitionKey.split(',')[0] === from &&
+            machine.transitions[machine.lastTransitionKey] &&
+            machine.transitions[machine.lastTransitionKey].newState === to;
+
+        if (from === to) {
+            // Self-loop positioned pointing outward from the diagram center
+            const dxC = positions[from].x - cx;
+            const dyC = positions[from].y - cy;
+            const outAngle = Math.atan2(dyC, dxC);
+            drawSelfLoop(ctx, positions[from], labelText, stateRadius, isActive, outAngle);
+        } else {
+            // Curve if reverse transition also exists
+            const reverseKey = to + '->' + from;
+            const hasBidirectional = reverseKey in transitionGroups;
+            drawTransitionArrow(ctx, positions[from], positions[to], labelText, stateRadius, isActive, hasBidirectional);
+        }
+    }
+
+    // Draw initial arrow
+    if (positions[machine.startState]) {
+        const pos = positions[machine.startState];
+        const startX = pos.x - stateRadius - 30;
+        const startY = pos.y;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(pos.x - stateRadius - 2, startY);
+        ctx.stroke();
+        drawArrowhead(ctx, pos.x - stateRadius - 2, startY, 0, '#ffffff');
+    }
+
+    // Draw states
+    states.forEach(s => {
+        const pos = positions[s];
+        const isAccept = machine.acceptStates.has(s);
+        const isReject = machine.rejectStates.has(s);
+        const isCurrent = s === machine.currentState;
+
+        // State circle
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, stateRadius, 0, Math.PI * 2);
+
+        if (isCurrent && !machine.halted) {
+            ctx.fillStyle = 'rgba(0, 212, 255, 0.25)';
+            ctx.strokeStyle = '#00d4ff';
+            ctx.lineWidth = 3;
+        } else if (isCurrent && machine.accepted === true) {
+            ctx.fillStyle = 'rgba(0, 255, 136, 0.2)';
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 3;
+        } else if (isCurrent && machine.accepted === false) {
+            ctx.fillStyle = 'rgba(255, 71, 87, 0.2)';
+            ctx.strokeStyle = '#ff4757';
+            ctx.lineWidth = 3;
+        } else if (isAccept) {
+            ctx.fillStyle = 'rgba(0, 255, 136, 0.08)';
+            ctx.strokeStyle = '#00ff88';
+            ctx.lineWidth = 2;
+        } else if (isReject) {
+            ctx.fillStyle = 'rgba(255, 71, 87, 0.08)';
+            ctx.strokeStyle = '#ff4757';
+            ctx.lineWidth = 2;
+        } else {
+            ctx.fillStyle = 'rgba(30, 30, 66, 0.8)';
+            ctx.strokeStyle = '#5a5a8c';
+            ctx.lineWidth = 2;
+        }
+
+        ctx.fill();
+        ctx.stroke();
+
+        // Double circle for accept states
+        if (isAccept) {
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, stateRadius - 4, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        // Label
+        ctx.fillStyle = isCurrent ? '#ffffff' : '#c0c0e0';
+        ctx.font = `bold ${Math.min(13, stateRadius * 0.7)}px Consolas, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s, pos.x, pos.y);
+    });
+}
+
+function drawTransitionArrow(ctx, from, to, label, stateRadius, isActive, curved) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const angle = Math.atan2(dy, dx);
+
+    const startX = from.x + stateRadius * Math.cos(angle);
+    const startY = from.y + stateRadius * Math.sin(angle);
+    const endX = to.x - stateRadius * Math.cos(angle);
+    const endY = to.y - stateRadius * Math.sin(angle);
+
+    ctx.strokeStyle = isActive ? '#ff6b35' : '#5a5a8c';
+    ctx.lineWidth = isActive ? 2.5 : 1.5;
+
+    if (curved) {
+        const perpX = -Math.sin(angle) * 20;
+        const perpY = Math.cos(angle) * 20;
+        const cpX = (startX + endX) / 2 + perpX;
+        const cpY = (startY + endY) / 2 + perpY;
+
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.quadraticCurveTo(cpX, cpY, endX, endY);
+        ctx.stroke();
+
+        // Arrowhead
+        const t = 0.95;
+        const ax = (1 - t) * (1 - t) * startX + 2 * (1 - t) * t * cpX + t * t * endX;
+        const ay = (1 - t) * (1 - t) * startY + 2 * (1 - t) * t * cpY + t * t * endY;
+        const arrAngle = Math.atan2(endY - ay, endX - ax);
+        drawArrowhead(ctx, endX, endY, arrAngle, isActive ? '#ff6b35' : '#5a5a8c');
+
+        // Label
+        const lx = cpX;
+        const ly = cpY - 8;
+        drawTransitionLabel(ctx, lx, ly, label, isActive);
+    } else {
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.lineTo(endX, endY);
+        ctx.stroke();
+
+        drawArrowhead(ctx, endX, endY, angle, isActive ? '#ff6b35' : '#5a5a8c');
+
+        const lx = (startX + endX) / 2;
+        const ly = (startY + endY) / 2 - 10;
+        drawTransitionLabel(ctx, lx, ly, label, isActive);
+    }
+}
+
+function drawSelfLoop(ctx, pos, label, stateRadius, isActive, outAngle) {
+    // Place the loop center "outward" from the state, along the given angle.
+    // outAngle defaults to -PI/2 (above the state) if not provided.
+    const theta = (outAngle === undefined) ? -Math.PI / 2 : outAngle;
+    const loopRadius = stateRadius * 0.8;
+    const dist = stateRadius + loopRadius;
+    const cx = pos.x + dist * Math.cos(theta);
+    const cy = pos.y + dist * Math.sin(theta);
+
+    ctx.strokeStyle = isActive ? '#ff6b35' : '#5a5a8c';
+    ctx.lineWidth = isActive ? 2.5 : 1.5;
+
+    // Draw arc around (cx,cy), open toward the state (inner side).
+    // The arc visible is from theta + PI + 0.3 to theta + PI - 0.3 (i.e. the far side).
+    ctx.beginPath();
+    ctx.arc(cx, cy, loopRadius, theta + 0.3, theta + 2 * Math.PI - 0.3);
+    ctx.stroke();
+
+    // Arrowhead pointing back into the state at angle theta + PI - 0.3 from center.
+    const endAngle = theta + 2 * Math.PI - 0.3;
+    const ax = cx + loopRadius * Math.cos(endAngle);
+    const ay = cy + loopRadius * Math.sin(endAngle);
+    drawArrowhead(ctx, ax, ay, endAngle + Math.PI / 2, isActive ? '#ff6b35' : '#5a5a8c');
+
+    // Label sits on the far outer side of the loop.
+    const lx = cx + (loopRadius + 4) * Math.cos(theta);
+    const ly = cy + (loopRadius + 4) * Math.sin(theta);
+    drawTransitionLabel(ctx, lx, ly, label, isActive);
+}
+
+function drawArrowhead(ctx, x, y, angle, color) {
+    const size = 8;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - size * Math.cos(angle - 0.4), y - size * Math.sin(angle - 0.4));
+    ctx.lineTo(x - size * Math.cos(angle + 0.4), y - size * Math.sin(angle + 0.4));
+    ctx.closePath();
+    ctx.fill();
+}
+
+function drawTransitionLabel(ctx, x, y, label, isActive) {
+    ctx.font = '11px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+
+    const padding = 4;
+    const metrics = ctx.measureText(label);
+    const w = metrics.width + padding * 2;
+
+    ctx.fillStyle = 'rgba(10, 10, 26, 0.85)';
+    ctx.fillRect(x - w / 2, y - 13, w, 15);
+
+    ctx.fillStyle = isActive ? '#ff6b35' : '#a0a0c0';
+    ctx.fillText(label, x, y);
+}
+
+// --- Drag & drop for state diagram ----------------------------------------
+function setupDiagramDrag() {
+    const canvas = document.getElementById('diagramCanvas');
+
+    function getMousePos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function hitTestState(x, y) {
+        const states = machine.getAllStates();
+        const stateRadius = Math.min(24, Math.max(16, 220 / Math.max(1, states.length)));
+        for (const s of states) {
+            const p = statePositions[s];
+            if (!p) continue;
+            const dx = x - p.x, dy = y - p.y;
+            if (dx * dx + dy * dy <= (stateRadius + 4) * (stateRadius + 4)) return s;
+        }
+        return null;
+    }
+
+    function onDown(e) {
+        const { x, y } = getMousePos(e);
+        const s = hitTestState(x, y);
+        if (s) {
+            dragState = s;
+            dragOffset = { x: x - statePositions[s].x, y: y - statePositions[s].y };
+            canvas.classList.add('dragging');
+            e.preventDefault();
+        }
+    }
+    function onMove(e) {
+        if (!dragState) return;
+        const { x, y } = getMousePos(e);
+        statePositions[dragState].x = x - dragOffset.x;
+        statePositions[dragState].y = y - dragOffset.y;
+        drawStateDiagram();
+        e.preventDefault();
+    }
+    function onUp() {
+        dragState = null;
+        canvas.classList.remove('dragging');
+    }
+    function onDblClick(e) {
+        const { x, y } = getMousePos(e);
+        const s = hitTestState(x, y);
+        if (s) {
+            statePositions[s] = { x: canvas.width / 2, y: canvas.height / 2 };
+            drawStateDiagram();
+        }
+    }
+
+    canvas.addEventListener('mousedown', onDown);
+    canvas.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    canvas.addEventListener('dblclick', onDblClick);
+    canvas.addEventListener('touchstart', onDown, { passive: false });
+    canvas.addEventListener('touchmove', onMove, { passive: false });
+    canvas.addEventListener('touchend', onUp);
+}
+
+// --- Current-transition HUD -----------------------------------------------
+function renderCurrentTransition() {
+    const el = document.getElementById('currentTransition');
+    if (!el) return;
+
+    if (machine.halted) {
+        el.classList.remove('active');
+        if (machine.accepted) {
+            el.innerHTML = '<span style="color:var(--accent-green);font-weight:700;">&#10004; Maquina detenida en estado de aceptacion (' + escapeHtml(machine.currentState) + ')</span>';
+        } else {
+            el.innerHTML = '<span style="color:var(--accent-red);font-weight:700;">&#10008; Maquina detenida - cadena rechazada (estado ' + escapeHtml(machine.currentState) + ')</span>';
+        }
+        return;
+    }
+
+    const info = machine.lastTransitionInfo;
+    if (!info) {
+        // Before the first step: show what WILL happen if we step now.
+        const nextSym = machine.readSymbol();
+        const key = machine.currentState + ',' + nextSym;
+        const t = machine.transitions[key];
+        el.classList.remove('active');
+        if (t) {
+            const dir = t.direction === 'L' ? 'I' : (t.direction === 'R' ? 'D' : 'S');
+            el.innerHTML = '<span style="color:var(--text-dim);font-size:0.8em;">Siguiente:</span>'
+                + '<span class="ct-chip state">' + escapeHtml(machine.currentState) + '</span>'
+                + '<span class="ct-chip symbol">' + escapeHtml(nextSym) + '</span>'
+                + '<span class="ct-arrow">&rarr;</span>'
+                + '<span class="ct-chip state">' + escapeHtml(t.newState) + '</span>'
+                + '<span class="ct-chip write">' + escapeHtml(t.writeSymbol) + '</span>'
+                + '<span class="ct-chip dir">' + dir + '</span>';
+        } else {
+            el.innerHTML = '<span style="color:var(--text-dim);font-size:0.85em;">Estado inicial: ' + escapeHtml(machine.currentState) + ' - Cabeza en posicion ' + machine.headPosition + '</span>';
+        }
+        return;
+    }
+
+    el.classList.add('active');
+    el.innerHTML = '<span style="color:var(--text-dim);font-size:0.8em;">&#9654; Paso ' + machine.stepCount + ':</span>'
+        + '<span class="ct-chip state">' + escapeHtml(info.prevState) + '</span>'
+        + '<span class="ct-chip symbol">leyo ' + escapeHtml(info.read) + '</span>'
+        + '<span class="ct-arrow">&rarr;</span>'
+        + '<span class="ct-chip state">' + escapeHtml(info.newState) + '</span>'
+        + '<span class="ct-chip write">escribe ' + escapeHtml(info.wrote) + '</span>'
+        + '<span class="ct-chip dir">mueve ' + info.direction + '</span>';
+}
+
+// ============================================================
+// TRANSITION TABLE
+// ============================================================
+function renderTransitionTable() {
+    const body = document.getElementById('transitionBody');
+    const config = machine.exportConfig();
+    let html = '';
+    config.transiciones.forEach((t, i) => {
+        html += `<tr data-index="${i}">
+            <td><input type="text" value="${t.estadoActual}" class="t-state"></td>
+            <td><input type="text" value="${t.simboloLeido}" class="t-read" maxlength="1"></td>
+            <td><input type="text" value="${t.nuevoEstado}" class="t-newstate"></td>
+            <td><input type="text" value="${t.simboloEscrito}" class="t-write" maxlength="1"></td>
+            <td><select class="t-dir">
+                <option value="D" ${t.direccion === 'D' ? 'selected' : ''}>D</option>
+                <option value="I" ${t.direccion === 'I' ? 'selected' : ''}>I</option>
+                <option value="S" ${t.direccion === 'S' ? 'selected' : ''}>S</option>
+            </select></td>
+            <td><button class="btn-delete-row" onclick="deleteTransitionRow(${i})">&#10005;</button></td>
+        </tr>`;
+    });
+    body.innerHTML = html;
+}
+
+function addTransitionRow() {
+    const body = document.getElementById('transitionBody');
+    const i = body.children.length;
+    const row = document.createElement('tr');
+    row.dataset.index = i;
+    row.innerHTML = `
+        <td><input type="text" value="" class="t-state" placeholder="q0"></td>
+        <td><input type="text" value="" class="t-read" maxlength="1" placeholder="0"></td>
+        <td><input type="text" value="" class="t-newstate" placeholder="q1"></td>
+        <td><input type="text" value="" class="t-write" maxlength="1" placeholder="1"></td>
+        <td><select class="t-dir">
+            <option value="D">D</option>
+            <option value="I">I</option>
+            <option value="S">S</option>
+        </select></td>
+        <td><button class="btn-delete-row" onclick="this.closest('tr').remove()">&#10005;</button></td>
+    `;
+    body.appendChild(row);
+    row.querySelector('.t-state').focus();
+}
+
+function deleteTransitionRow(index) {
+    const body = document.getElementById('transitionBody');
+    const rows = body.querySelectorAll('tr');
+    if (rows[index]) rows[index].remove();
+}
+
+function applyTransitions() {
+    const body = document.getElementById('transitionBody');
+    const rows = body.querySelectorAll('tr');
+    const transiciones = [];
+    let valid = true;
+
+    rows.forEach(row => {
+        const state = row.querySelector('.t-state').value.trim();
+        const read = row.querySelector('.t-read').value.trim();
+        const newState = row.querySelector('.t-newstate').value.trim();
+        const write = row.querySelector('.t-write').value.trim();
+        const dir = row.querySelector('.t-dir').value;
+
+        if (!state || !read || !newState || !write) {
+            valid = false;
+            return;
+        }
+        transiciones.push({
+            estadoActual: state,
+            simboloLeido: read,
+            nuevoEstado: newState,
+            simboloEscrito: write,
+            direccion: dir
+        });
+    });
+
+    if (!valid) {
+        showToast('Hay campos vacios en la tabla de transiciones', 'error');
+        return;
+    }
+
+    // Check duplicates
+    const keys = new Set();
+    for (const t of transiciones) {
+        const k = t.estadoActual + ',' + t.simboloLeido;
+        if (keys.has(k)) {
+            showToast(`Transicion duplicada: (${t.estadoActual}, ${t.simboloLeido})`, 'error');
+            return;
+        }
+        keys.add(k);
+    }
+
+    const config = {
+        estadoInicial: document.getElementById('inputStartState').value.trim() || 'q0',
+        estadosAceptacion: document.getElementById('inputAcceptStates').value.split(',').map(s => s.trim()).filter(Boolean),
+        estadosRechazo: document.getElementById('inputRejectStates').value.split(',').map(s => s.trim()).filter(Boolean),
+        simboloBlanco: document.getElementById('inputBlank').value.trim() || 'B',
+        cintaInicial: document.getElementById('inputTape').value,
+        transiciones: transiciones
+    };
+
+    machine.loadProgram(config);
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    clearHistory();
+    updateButtons(false);
+    showToast('Configuracion aplicada correctamente', 'success');
+}
+
+// ============================================================
+// HISTORY AND STATS
+// ============================================================
+function addHistoryEntry(result) {
+    const log = document.getElementById('historyLog');
+
+    if (machine.stepCount === 1 && log.querySelector('.history-entry:only-child')) {
+        const first = log.querySelector('.history-entry');
+        if (first.style.color) log.innerHTML = '';
+    }
+
+    const entry = document.createElement('div');
+    entry.className = 'history-entry';
+
+    if (result.type === 'halt') {
+        if (result.accepted === true) {
+            entry.className += ' accepted';
+            entry.textContent = `Paso ${machine.stepCount}: Estado ${result.newState || result.state} - CADENA ACEPTADA`;
+        } else {
+            entry.className += ' rejected';
+            if (result.symbol !== undefined) {
+                entry.textContent = `Paso ${machine.stepCount}: Estado ${result.state}, lee '${result.symbol}' - Sin transicion - CADENA RECHAZADA`;
+            } else {
+                entry.textContent = `Paso ${machine.stepCount}: Estado ${result.newState} - CADENA RECHAZADA`;
+            }
+        }
+    } else {
+        entry.textContent = `Paso ${result.step}: (${result.prevState}, '${result.symbol}') -> (${result.newState}, '${result.writeSymbol}', ${result.direction})`;
+        if (result.type === 'halt' && result.accepted === true) {
+            entry.className += ' accepted';
+            entry.textContent += ' - ACEPTADA';
+        }
+    }
+
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+
+    // Keep max 500 entries
+    while (log.children.length > 500) {
+        log.removeChild(log.firstChild);
+    }
+}
+
+function clearHistory() {
+    document.getElementById('historyLog').innerHTML = '';
+}
+
+function updateStats() {
+    document.querySelector('#statSteps .stat-value').textContent = machine.stepCount;
+    document.querySelector('#statState .stat-value').textContent = machine.currentState;
+    document.querySelector('#statRead .stat-value').textContent = machine.symbolsRead;
+    document.querySelector('#statWritten .stat-value').textContent = machine.symbolsWritten;
+
+    const statusCard = document.getElementById('statStatus');
+    const statusVal = statusCard.querySelector('.stat-value');
+    statusCard.className = 'stat-card';
+
+    if (machine.halted) {
+        if (machine.accepted === true) {
+            statusVal.textContent = 'Aceptada';
+            statusCard.classList.add('status-accepted');
+        } else {
+            statusVal.textContent = 'Rechazada';
+            statusCard.classList.add('status-rejected');
+        }
+    } else if (isRunning) {
+        statusVal.textContent = 'Ejecutando';
+        statusCard.classList.add('status-running');
+    } else {
+        statusVal.textContent = 'Listo';
+        statusCard.classList.add('status-idle');
+    }
+
+    updateResultPanel();
+    renderCurrentTransition();
+    updateStepBackButton();
+    updateTransitionCount();
+}
+
+function updateStepBackButton() {
+    const btn = document.getElementById('btnStepBack');
+    if (btn) btn.disabled = isRunning || machine.snapshots.length === 0;
+}
+
+function updateTransitionCount() {
+    const el = document.getElementById('transitionCount');
+    if (!el) return;
+    const n = Object.keys(machine.transitions).length;
+    const states = machine.getAllStates().length;
+    el.textContent = '(' + n + ' transiciones, ' + states + ' estados)';
+}
+
+function updateResultPanel() {
+    const panel = document.getElementById('resultPanel');
+    if (!machine.halted) {
+        panel.style.display = 'none';
+        return;
+    }
+
+    // Extract non-blank symbols from the tape in order
+    const positions = Object.keys(machine.tape).map(Number).sort((a, b) => a - b);
+    let result = '';
+    for (const pos of positions) {
+        const sym = machine.tape[pos];
+        if (sym !== machine.blankSymbol) {
+            result += sym;
+        }
+    }
+
+    const inputStr = machine.initialTapeStr;
+
+    if (machine.accepted === true) {
+        panel.style.display = 'block';
+        panel.style.background = 'linear-gradient(135deg, rgba(0,255,136,0.1), rgba(0,255,136,0.05))';
+        panel.style.border = '2px solid var(--accent-green)';
+        panel.innerHTML = '<div style="font-size:0.8em;color:var(--text-secondary);margin-bottom:6px;">RESULTADO FINAL</div>'
+            + '<div style="font-size:1.8em;font-weight:700;color:var(--accent-green);letter-spacing:3px;">' + escapeHtml(result) + '</div>'
+            + '<div style="font-size:0.85em;color:var(--text-secondary);margin-top:8px;">Entrada: <span style="color:var(--accent-cyan)">' + escapeHtml(inputStr) + '</span> &rarr; Salida: <span style="color:var(--accent-green)">' + escapeHtml(result) + '</span></div>';
+    } else {
+        panel.style.display = 'block';
+        panel.style.background = 'linear-gradient(135deg, rgba(255,71,87,0.1), rgba(255,71,87,0.05))';
+        panel.style.border = '2px solid var(--accent-red)';
+        panel.innerHTML = '<div style="font-size:0.8em;color:var(--text-secondary);margin-bottom:6px;">RESULTADO FINAL</div>'
+            + '<div style="font-size:1.4em;font-weight:700;color:var(--accent-red);">CADENA RECHAZADA</div>'
+            + '<div style="font-size:0.85em;color:var(--text-secondary);margin-top:8px;">Entrada: <span style="color:var(--accent-cyan)">' + escapeHtml(inputStr) + '</span> &mdash; Cinta: <span style="color:var(--text-primary)">' + escapeHtml(result) + '</span></div>';
+    }
+}
+
+function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function highlightActiveTransition() {
+    const rows = document.querySelectorAll('#transitionBody tr');
+    rows.forEach(row => {
+        row.classList.remove('active-transition');
+        if (machine.lastTransitionKey) {
+            const state = row.querySelector('.t-state')?.value;
+            const read = row.querySelector('.t-read')?.value;
+            if (state + ',' + read === machine.lastTransitionKey) {
+                row.classList.add('active-transition');
+            }
+        }
+    });
+}
+
+// ============================================================
+// EXECUTION CONTROLS
+// ============================================================
+function startExecution() {
+    if (machine.halted) return;
+    if (isRunning) return;
+
+    // If not started yet, always apply config so user changes take effect
+    if (machine.stepCount === 0) {
+        applyTransitions();
+        if (Object.keys(machine.transitions).length === 0) return;
+    }
+
+    isRunning = true;
+    updateButtons(true);
+
+    const speed = parseInt(document.getElementById('speedSlider').value);
+    intervalId = setInterval(() => {
+        const result = machine.step();
+        if (!result) {
+            pauseExecution();
+            return;
+        }
+        renderTape();
+        drawStateDiagram();
+        updateStats();
+        highlightActiveTransition();
+        addHistoryEntry(result);
+
+        if (result.type === 'halt' || machine.stepCount >= MAX_STEPS) {
+            pauseExecution();
+            if (machine.stepCount >= MAX_STEPS) {
+                machine.halted = true;
+                showToast(`Limite de ${MAX_STEPS} pasos alcanzado. Posible bucle infinito.`, 'error');
+                updateStats();
+            }
+        }
+    }, speed);
+}
+
+function pauseExecution() {
+    if (intervalId) clearInterval(intervalId);
+    intervalId = null;
+    isRunning = false;
+    updateButtons(false);
+    updateStats();
+}
+
+function stepExecution() {
+    if (machine.halted) return;
+
+    // If not started yet, always apply config so user changes take effect
+    if (machine.stepCount === 0) {
+        applyTransitions();
+        if (Object.keys(machine.transitions).length === 0) return;
+    }
+
+    const result = machine.step();
+    if (!result) return;
+
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    highlightActiveTransition();
+    addHistoryEntry(result);
+}
+
+function stepBack() {
+    if (isRunning) pauseExecution();
+    const ok = machine.stepBack();
+    if (!ok) {
+        showToast('No hay mas pasos para retroceder', 'error');
+        return;
+    }
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    highlightActiveTransition();
+    // Remove the last history entry visually too.
+    const log = document.getElementById('historyLog');
+    if (log && log.lastElementChild) log.removeChild(log.lastElementChild);
+    updateButtons(false);
+}
+
+function runToEnd() {
+    if (machine.halted) {
+        showToast('La maquina ya termino - usa Reiniciar', 'error');
+        return;
+    }
+    if (machine.stepCount === 0) {
+        applyTransitions();
+        if (Object.keys(machine.transitions).length === 0) return;
+    }
+    pauseExecution();
+    let steps = 0;
+    while (!machine.halted && steps < MAX_STEPS) {
+        const r = machine.step();
+        if (!r) break;
+        addHistoryEntry(r);
+        steps++;
+    }
+    if (steps >= MAX_STEPS && !machine.halted) {
+        machine.halted = true;
+        showToast('Limite de ' + MAX_STEPS + ' pasos alcanzado. Posible bucle infinito.', 'error');
+    }
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    highlightActiveTransition();
+    updateButtons(false);
+}
+
+function downloadLog() {
+    const log = document.getElementById('historyLog');
+    const entries = log.querySelectorAll('.history-entry');
+    let text = 'SIMULADOR DE MAQUINA DE TURING - LOG DE EJECUCION\n';
+    text += '==================================================\n';
+    text += 'Fecha: ' + new Date().toISOString() + '\n';
+    text += 'Estado inicial: ' + machine.startState + '\n';
+    text += 'Cinta inicial: ' + machine.initialTapeStr + '\n';
+    text += 'Aceptacion: ' + Array.from(machine.acceptStates).join(', ') + '\n';
+    text += 'Rechazo: ' + Array.from(machine.rejectStates).join(', ') + '\n';
+    text += '--------------------------------------------------\n';
+    entries.forEach(e => { text += e.textContent + '\n'; });
+    text += '--------------------------------------------------\n';
+    text += 'Pasos: ' + machine.stepCount + '\n';
+    text += 'Simbolos leidos: ' + machine.symbolsRead + '\n';
+    text += 'Simbolos escritos: ' + machine.symbolsWritten + '\n';
+    if (machine.halted) {
+        text += 'Resultado: ' + (machine.accepted ? 'ACEPTADA' : 'RECHAZADA') + '\n';
+    } else {
+        text += 'Estado: en ejecucion\n';
+    }
+
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'turing_log_' + Date.now() + '.txt';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Log descargado', 'success');
+}
+
+function showHelp() { document.getElementById('helpModal').classList.add('show'); }
+function hideHelp() { document.getElementById('helpModal').classList.remove('show'); }
+
+function applySpeedPreset() {
+    const preset = document.getElementById('speedPreset').value;
+    document.getElementById('speedSlider').value = preset;
+    updateSpeedLabel();
+}
+
+function resetExecution() {
+    pauseExecution();
+    machine.resetToInitial();
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    clearHistory();
+    updateButtons(false);
+    highlightActiveTransition();
+}
+
+function updateButtons(running) {
+    document.getElementById('btnStart').disabled = running || machine.halted;
+    document.getElementById('btnPause').disabled = !running;
+    document.getElementById('btnStep').disabled = running || machine.halted;
+    document.getElementById('btnReset').disabled = false;
+}
+
+function updateSpeedLabel() {
+    const val = document.getElementById('speedSlider').value;
+    document.getElementById('speedLabel').textContent = val + 'ms';
+    if (isRunning) {
+        pauseExecution();
+        startExecution();
+    }
+}
+
+// ============================================================
+// EXAMPLES
+// ============================================================
+function populateExamples() {
+    const select = document.getElementById('selectExample');
+    EXAMPLES.forEach((ex, i) => {
+        const option = document.createElement('option');
+        option.value = i;
+        option.textContent = ex.nombre;
+        select.appendChild(option);
+    });
+}
+
+function loadExample() {
+    const select = document.getElementById('selectExample');
+    const index = select.value;
+    if (index === '') return;
+
+    pauseExecution();
+    const ex = EXAMPLES[parseInt(index)];
+    machine.loadProgram(ex);
+    statePositions = {}; // reset layout for the new machine
+
+    // Update UI inputs
+    document.getElementById('inputTape').value = ex.cintaInicial;
+    document.getElementById('inputStartState').value = ex.estadoInicial;
+    document.getElementById('inputAcceptStates').value = ex.estadosAceptacion.join(', ');
+    document.getElementById('inputRejectStates').value = (ex.estadosRechazo || []).join(', ');
+    document.getElementById('inputBlank').value = ex.simboloBlanco;
+
+    // Show description
+    const descEl = document.getElementById('exampleDesc');
+    descEl.textContent = ex.descripcion;
+    descEl.style.display = 'block';
+
+    renderTransitionTable();
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    clearHistory();
+    updateButtons(false);
+    generateCode();
+    showToast('Ejemplo cargado: ' + ex.nombre, 'success');
+}
+
+// ============================================================
+// CODE EDITOR
+// ============================================================
+function generateCode() {
+    const body = document.getElementById('transitionBody');
+    const rows = body.querySelectorAll('tr');
+    const tape = document.getElementById('inputTape').value || '';
+    const startSt = document.getElementById('inputStartState').value || 'q0';
+    const accSt = document.getElementById('inputAcceptStates').value || 'qf';
+    const rejSt = document.getElementById('inputRejectStates').value || '';
+    const blank = document.getElementById('inputBlank').value || 'B';
+
+    let code = '// Maquina de Turing\n';
+    code += '// Cinta: ' + tape + '\n';
+    code += '// Estado inicial: ' + startSt + '\n';
+    code += '// Aceptacion: ' + accSt + '\n';
+    if (rejSt) code += '// Rechazo: ' + rejSt + '\n';
+    code += '// Simbolo blanco: ' + blank + '\n';
+    code += '// Formato: estado_actual, simbolo_leido, nuevo_estado, simbolo_escrito, direccion\n';
+    code += '//\n';
+
+    // Read from table if available, otherwise from machine
+    if (rows.length > 0) {
+        rows.forEach(row => {
+            const st = row.querySelector('.t-state')?.value?.trim() || '';
+            const rd = row.querySelector('.t-read')?.value?.trim() || '';
+            const ns = row.querySelector('.t-newstate')?.value?.trim() || '';
+            const wr = row.querySelector('.t-write')?.value?.trim() || '';
+            const dr = row.querySelector('.t-dir')?.value || 'D';
+            if (st && rd && ns && wr) {
+                code += st + ', ' + rd + ', ' + ns + ', ' + wr + ', ' + dr + '\n';
+            }
+        });
+    } else {
+        const config = machine.exportConfig();
+        config.transiciones.forEach(t => {
+            code += t.estadoActual + ', ' + t.simboloLeido + ', ' + t.nuevoEstado + ', ' + t.simboloEscrito + ', ' + t.direccion + '\n';
+        });
+    }
+
+    document.getElementById('codeEditor').value = code;
+    showToast('Codigo generado desde la configuracion actual', 'success');
+}
+
+function loadCode() {
+    const code = document.getElementById('codeEditor').value;
+    const lines = code.split('\n');
+    const transiciones = [];
+
+    for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim();
+        const commentIdx = line.indexOf('//');
+        if (commentIdx !== -1) line = line.substring(0, commentIdx).trim();
+        if (line === '') continue;
+
+        const parts = line.split(',').map(s => s.trim());
+        if (parts.length !== 5) {
+            showToast('Error en linea ' + (i + 1) + ': se esperan 5 valores separados por coma', 'error');
+            return;
+        }
+
+        const [estado, lee, nuevoEstado, escribe, dir] = parts;
+        if (!estado || !lee || !nuevoEstado || !escribe || !dir) {
+            showToast('Error en linea ' + (i + 1) + ': valores vacios', 'error');
+            return;
+        }
+
+        const dirUpper = dir.toUpperCase();
+        if (!['D', 'I', 'S', 'R', 'L'].includes(dirUpper)) {
+            showToast('Error en linea ' + (i + 1) + ': direccion invalida "' + dir + '" (usar D, I o S)', 'error');
+            return;
+        }
+
+        let dirNorm = dirUpper;
+        if (dirNorm === 'R') dirNorm = 'D';
+        if (dirNorm === 'L') dirNorm = 'I';
+
+        transiciones.push({
+            estadoActual: estado,
+            simboloLeido: lee,
+            nuevoEstado: nuevoEstado,
+            simboloEscrito: escribe,
+            direccion: dirNorm
+        });
+    }
+
+    if (transiciones.length === 0) {
+        showToast('No se encontraron transiciones en el codigo', 'error');
+        return;
+    }
+
+    const keys = new Set();
+    for (const t of transiciones) {
+        const k = t.estadoActual + ',' + t.simboloLeido;
+        if (keys.has(k)) {
+            showToast('Transicion duplicada: (' + t.estadoActual + ', ' + t.simboloLeido + ')', 'error');
+            return;
+        }
+        keys.add(k);
+    }
+
+    const config = {
+        estadoInicial: document.getElementById('inputStartState').value.trim() || 'q0',
+        estadosAceptacion: document.getElementById('inputAcceptStates').value.split(',').map(s => s.trim()).filter(Boolean),
+        estadosRechazo: document.getElementById('inputRejectStates').value.split(',').map(s => s.trim()).filter(Boolean),
+        simboloBlanco: document.getElementById('inputBlank').value.trim() || 'B',
+        cintaInicial: document.getElementById('inputTape').value,
+        transiciones: transiciones
+    };
+
+    pauseExecution();
+    machine.loadProgram(config);
+    renderTransitionTable();
+    renderTape();
+    drawStateDiagram();
+    updateStats();
+    clearHistory();
+    updateButtons(false);
+    showToast('Codigo cargado: ' + transiciones.length + ' transiciones', 'success');
+}
+
+// ============================================================
+// IMPORT / EXPORT
+// ============================================================
+function exportConfig() {
+    // Sync from table first
+    const body = document.getElementById('transitionBody');
+    const rows = body.querySelectorAll('tr');
+    const transiciones = [];
+    rows.forEach(row => {
+        const state = row.querySelector('.t-state')?.value?.trim();
+        const read = row.querySelector('.t-read')?.value?.trim();
+        const newState = row.querySelector('.t-newstate')?.value?.trim();
+        const write = row.querySelector('.t-write')?.value?.trim();
+        const dir = row.querySelector('.t-dir')?.value;
+        if (state && read && newState && write) {
+            transiciones.push({ estadoActual: state, simboloLeido: read, nuevoEstado: newState, simboloEscrito: write, direccion: dir });
+        }
+    });
+
+    const config = {
+        nombre: 'Maquina de Turing',
+        estadoInicial: document.getElementById('inputStartState').value.trim(),
+        estadosAceptacion: document.getElementById('inputAcceptStates').value.split(',').map(s => s.trim()).filter(Boolean),
+        estadosRechazo: document.getElementById('inputRejectStates').value.split(',').map(s => s.trim()).filter(Boolean),
+        simboloBlanco: document.getElementById('inputBlank').value.trim() || 'B',
+        cintaInicial: document.getElementById('inputTape').value,
+        transiciones: transiciones
+    };
+
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'maquina_turing_config.json';
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Configuracion exportada', 'success');
+}
+
+function importConfig(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const config = JSON.parse(e.target.result);
+            if (!config.transiciones || !Array.isArray(config.transiciones)) {
+                showToast('Archivo JSON invalido: falta "transiciones"', 'error');
+                return;
+            }
+            pauseExecution();
+            machine.loadProgram(config);
+            document.getElementById('inputTape').value = config.cintaInicial || '';
+            document.getElementById('inputStartState').value = config.estadoInicial || 'q0';
+            document.getElementById('inputAcceptStates').value = (config.estadosAceptacion || []).join(', ');
+            document.getElementById('inputRejectStates').value = (config.estadosRechazo || []).join(', ');
+            document.getElementById('inputBlank').value = config.simboloBlanco || 'B';
+            renderTransitionTable();
+            renderTape();
+            drawStateDiagram();
+            updateStats();
+            clearHistory();
+            updateButtons(false);
+            showToast('Configuracion importada: ' + (config.nombre || 'Sin nombre'), 'success');
+        } catch (err) {
+            showToast('Error al leer archivo: ' + err.message, 'error');
+        }
+    };
+    reader.readAsText(file);
+    event.target.value = '';
+}
+
+// ============================================================
+// TOAST NOTIFICATIONS
+// ============================================================
+function showToast(message, type = '') {
+    const existing = document.querySelector('.toast');
+    if (existing) existing.remove();
+
+    const toast = document.createElement('div');
+    toast.className = 'toast ' + type;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+// ============================================================
+// KEYBOARD SHORTCUTS
+// ============================================================
+document.addEventListener('keydown', function(e) {
+    // Close help with Escape regardless of focus
+    if (e.code === 'Escape') {
+        hideHelp();
+        return;
+    }
+
+    // Don't trigger if typing in input
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+
+    if (e.code === 'Space') {
+        e.preventDefault();
+        if (isRunning) pauseExecution();
+        else startExecution();
+    } else if (e.code === 'ArrowRight') {
+        e.preventDefault();
+        stepExecution();
+    } else if (e.code === 'ArrowLeft') {
+        e.preventDefault();
+        stepBack();
+    } else if (e.code === 'KeyR') {
+        e.preventDefault();
+        resetExecution();
+    } else if (e.code === 'KeyF') {
+        e.preventDefault();
+        runToEnd();
+    } else if (e.key === '?' || e.code === 'Slash') {
+        e.preventDefault();
+        const modal = document.getElementById('helpModal');
+        modal.classList.toggle('show');
+    }
+});
+
+// ============================================================
+// RESIZE HANDLER
+// ============================================================
+let resizeTimeout;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimeout);
+    resizeTimeout = setTimeout(() => drawStateDiagram(), 150);
+});
+
+// ============================================================
+// INITIALIZATION
+// ============================================================
+function init() {
+    setupDiagramDrag();
+    populateExamples();
+    // Load first example by default
+    document.getElementById('selectExample').value = '0';
+    loadExample();
+}
+
+init();
+</script>
+</body>
+</html>
